@@ -1,0 +1,21 @@
+
+# Python
+venv/
+__pycache__/
+*.py[cod]
+.env
+
+# Node
+node_modules/
+dist/
+
+# Editor
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+
+# Temporary credentials file
+text.txt
