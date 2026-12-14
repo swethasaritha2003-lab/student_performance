@@ -1,4 +1,3 @@
-
 // // import { useEffect, useState } from "react";
 // // import Navbar from "../../components/layout/Navbar";
 // // import Sidebar from "../../components/layout/Sidebar";
@@ -13,6 +12,11 @@
 // //   const [loading, setLoading] = useState(false);
 // //   const [message, setMessage] = useState("");
 // //   const [error, setError] = useState("");
+
+// //   // Delete modal states
+// //   const [showDeleteModal, setShowDeleteModal] = useState(false);
+// //   const [selectedClassName, setSelectedClassName] = useState(null);
+// //   const [deleteLoading, setDeleteLoading] = useState(false);
 
 // //   const API_URL = "http://127.0.0.1:8000/classes/";
 
@@ -78,7 +82,10 @@
 // //       return;
 // //     }
 
-// //     if (new Set(cleanedSections.map((s) => s.toLowerCase())).size !== cleanedSections.length) {
+// //     if (
+// //       new Set(cleanedSections.map((s) => s.toLowerCase())).size !==
+// //       cleanedSections.length
+// //     ) {
 // //       setError("Duplicate sections are not allowed.");
 // //       return;
 // //     }
@@ -129,19 +136,35 @@
 // //     setEditingClassName(classItem.class_name);
 // //     setMessage("");
 // //     setError("");
+
 // //     window.scrollTo({ top: 0, behavior: "smooth" });
 // //   };
 
-// //   // Delete class
-// //   const handleDelete = async (name) => {
-// //     const confirmed = window.confirm(
-// //       `Are you sure you want to delete ${name}?`
-// //     );
+// //   // Open delete modal
+// //   const openDeleteModal = (name) => {
+// //     setSelectedClassName(name);
+// //     setShowDeleteModal(true);
+// //     setMessage("");
+// //     setError("");
+// //   };
 
-// //     if (!confirmed) return;
+// //   // Close delete modal
+// //   const closeDeleteModal = () => {
+// //     if (deleteLoading) return;
+
+// //     setShowDeleteModal(false);
+// //     setSelectedClassName(null);
+// //   };
+
+// //   // Delete class
+// //   const handleDelete = async () => {
+// //     if (!selectedClassName) return;
+
+// //     const name = selectedClassName;
 
 // //     setMessage("");
 // //     setError("");
+// //     setDeleteLoading(true);
 
 // //     try {
 // //       const response = await fetch(
@@ -156,13 +179,21 @@
 // //       }
 
 // //       setMessage(data.message || "Class deleted successfully!");
-// //       await fetchClasses();
 
 // //       if (editingClassName === name) {
 // //         resetForm();
 // //       }
+
+// //       setShowDeleteModal(false);
+// //       setSelectedClassName(null);
+
+// //       await fetchClasses();
 // //     } catch (err) {
 // //       setError(err.message);
+// //       setShowDeleteModal(false);
+// //       setSelectedClassName(null);
+// //     } finally {
+// //       setDeleteLoading(false);
 // //     }
 // //   };
 
@@ -181,9 +212,11 @@
 // //               <p className="text-sm font-medium text-indigo-600">
 // //                 Management / Classes
 // //               </p>
+
 // //               <h1 className="mt-2 text-2xl font-bold text-slate-800">
 // //                 Class & Section Management
 // //               </h1>
+
 // //               <p className="mt-1 text-sm text-slate-500">
 // //                 Manage classes and their sections.
 // //               </p>
@@ -244,6 +277,7 @@
 // //                   <label className="mb-2 block text-sm font-medium text-slate-700">
 // //                     Class Name
 // //                   </label>
+
 // //                   <input
 // //                     type="text"
 // //                     value={className}
@@ -318,6 +352,7 @@
 // //                 </h2>
 
 // //                 <button
+// //                   type="button"
 // //                   onClick={fetchClasses}
 // //                   className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
 // //                 >
@@ -381,6 +416,7 @@
 // //                           <td className="px-6 py-4">
 // //                             <div className="flex gap-3">
 // //                               <button
+// //                                 type="button"
 // //                                 onClick={() => handleEdit(item)}
 // //                                 className="text-sm font-medium text-indigo-600 hover:text-indigo-800"
 // //                               >
@@ -388,8 +424,9 @@
 // //                               </button>
 
 // //                               <button
+// //                                 type="button"
 // //                                 onClick={() =>
-// //                                   handleDelete(item.class_name)
+// //                                   openDeleteModal(item.class_name)
 // //                                 }
 // //                                 className="text-sm font-medium text-red-600 hover:text-red-800"
 // //                               >
@@ -406,9 +443,21 @@
 // //             </div>
 
 // //           </div>
-// //           <Footer />
+
+          
 // //         </main>
 // //       </div>
+// //       <Footer />
+
+// //       {/* Custom Delete Confirmation Modal */}
+// //       <ConfirmModal
+// //         isOpen={showDeleteModal}
+// //         title="Delete Class?"
+// //         message={`Are you sure you want to delete ${selectedClassName || "this class"}? This action cannot be undone.`}
+// //         onConfirm={handleDelete}
+// //         onCancel={closeDeleteModal}
+// //         loading={deleteLoading}
+// //       />
 // //     </div>
 // //   );
 // // }
@@ -417,7 +466,7 @@
 
 
 
-// import { useEffect, useState } from "react";
+// import { useEffect, useRef, useState } from "react";
 // import Navbar from "../../components/layout/Navbar";
 // import Sidebar from "../../components/layout/Sidebar";
 // import Footer from "../../components/layout/Footer";
@@ -431,6 +480,9 @@
 //   const [loading, setLoading] = useState(false);
 //   const [message, setMessage] = useState("");
 //   const [error, setError] = useState("");
+
+//   // Main scroll container ref
+//   const mainRef = useRef(null);
 
 //   // Delete modal states
 //   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -556,7 +608,8 @@
 //     setMessage("");
 //     setError("");
 
-//     window.scrollTo({ top: 0, behavior: "smooth" });
+//     // Scroll the main container (not window) to top
+//     mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
 //   };
 
 //   // Open delete modal
@@ -617,13 +670,21 @@
 //   };
 
 //   return (
-//     <div className="min-h-screen bg-slate-50">
-//       <Navbar />
+//     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
+//       {/* Navbar - fixed at top */}
+//       <div className="shrink-0">
+//         <Navbar />
+//       </div>
 
-//       <div className="flex">
+//       {/* Sidebar + Main - fills remaining height */}
+//       <div className="flex min-h-0 flex-1">
 //         <Sidebar />
 
-//         <main className="min-w-0 flex-1 p-6 lg:p-8">
+//         {/* Only this area scrolls */}
+//         <main
+//           ref={mainRef}
+//           className="min-w-0 flex-1 overflow-y-auto p-6 lg:p-8"
+//         >
 //           <div className="mx-auto max-w-7xl">
 
 //             {/* Page Header */}
@@ -862,11 +923,13 @@
 //             </div>
 
 //           </div>
-
-          
 //         </main>
 //       </div>
-//       <Footer />
+
+//       {/* Footer - fixed at bottom */}
+//       <div className="shrink-0">
+//         <Footer />
+//       </div>
 
 //       {/* Custom Delete Confirmation Modal */}
 //       <ConfirmModal
@@ -913,7 +976,11 @@ function Classes() {
   // Fetch all classes
   const fetchClasses = async () => {
     try {
-      const response = await fetch(API_URL);
+      const response = await fetch(API_URL, {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("access_token")}`,
+        },
+      });
 
       if (!response.ok) {
         throw new Error("Failed to fetch classes");
@@ -998,6 +1065,7 @@ function Classes() {
           method: isEditing ? "PUT" : "POST",
           headers: {
             "Content-Type": "application/json",
+            Authorization: `Bearer ${localStorage.getItem("access_token")}`,
           },
           body: JSON.stringify(payload),
         }
@@ -1060,7 +1128,12 @@ function Classes() {
     try {
       const response = await fetch(
         `${API_URL}${encodeURIComponent(name)}`,
-        { method: "DELETE" }
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("access_token")}`,
+          },
+        }
       );
 
       const data = await response.json();
