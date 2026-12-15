@@ -1,5 +1,7 @@
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import RiskBadge from "../../components/common/RiskBadge";
 
 function StudentPredictionHistory() {
   const [predictions, setPredictions] = useState([]);
@@ -151,6 +153,8 @@ function StudentPredictionHistory() {
                       <th className="p-4">Attendance</th>
                       <th className="p-4">Previous Marks</th>
                       <th className="p-4">Predicted Result</th>
+                      <th className="p-4">Confidence</th>
+                      <th className="p-4">Risk Level</th>
                       <th className="p-4">Prediction Date</th>
                     </tr>
                   </thead>
@@ -189,6 +193,14 @@ function StudentPredictionHistory() {
                           >
                             {item.predicted_result}
                           </span>
+                        </td>
+
+                        <td className="p-4">
+                          {item.confidence != null ? `${item.confidence}%` : "-"}
+                        </td>
+
+                        <td className="p-4">
+                          <RiskBadge level={item.risk_level} />
                         </td>
 
                         <td className="p-4 text-sm text-slate-600">

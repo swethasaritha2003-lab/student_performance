@@ -1,6 +1,6 @@
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import RiskBadge from "../../components/common/RiskBadge";
 
 function TeacherPredictionHistory() {
   const API_URL = "http://127.0.0.1:8000";
@@ -180,6 +180,8 @@ function TeacherPredictionHistory() {
                     <th className="px-5 py-4">Attendance</th>
                     <th className="px-5 py-4">Previous Marks</th>
                     <th className="px-5 py-4">Result</th>
+                    <th className="px-5 py-4">Confidence</th>
+                    <th className="px-5 py-4">Risk Level</th>
                     <th className="px-5 py-4">Prediction Date</th>
                   </tr>
                 </thead>
@@ -224,6 +226,14 @@ function TeacherPredictionHistory() {
                         >
                           {item.predicted_result}
                         </span>
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-slate-600">
+                        {item.confidence != null ? `${item.confidence}%` : "-"}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <RiskBadge level={item.risk_level} />
                       </td>
 
                       <td className="p-4 text-sm text-slate-600">

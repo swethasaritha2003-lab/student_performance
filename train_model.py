@@ -1,4 +1,3 @@
-
 import pandas as pd
 import joblib
 import matplotlib.pyplot as plt
@@ -6,7 +5,7 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import accuracy_score
 from sklearn.metrics import confusion_matrix
 from sklearn.metrics import classification_report
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, cross_val_score
 from sklearn.tree import DecisionTreeClassifier, plot_tree
 
 # Step 1: Load cleaned dataset
@@ -30,7 +29,8 @@ X_train, X_test, y_train, y_test = train_test_split(
 # Step 5: Create Decision Tree model
 model = DecisionTreeClassifier(
     random_state=42,
-    max_depth=3
+    max_depth=3,
+    min_samples_leaf=8
 )
 
 # Step 6: Train the model
@@ -70,6 +70,23 @@ print(cm)
 # Step 11: Classification Report
 print("\nClassification Report:")
 print(classification_report(y_test, predictions))
+
+# Step 11.1: 5-fold cross-validation (more reliable than a single split)
+cv_scores = cross_val_score(
+    DecisionTreeClassifier(random_state=42, max_depth=3, min_samples_leaf=8),
+    X,
+    y,
+    cv=5
+)
+
+print("\nCross-Validation Accuracy (5-fold):")
+print(cv_scores.round(3))
+print("Average:", round(cv_scores.mean() * 100, 2), "%")
+
+# Step 11.2: Feature importance
+print("\nFeature Importance:")
+for feature, importance in zip(X.columns, model.feature_importances_):
+    print(feature, ":", round(importance, 3))
 
 # Step 12: Save trained model
 joblib.dump(model, "student_performance_model.pkl")

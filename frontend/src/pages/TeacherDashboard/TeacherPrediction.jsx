@@ -1,6 +1,6 @@
-
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import RiskBadge from "../../components/common/RiskBadge";
 
 function TeacherPrediction() {
   const API_URL = "http://127.0.0.1:8000";
@@ -140,6 +140,22 @@ function TeacherPrediction() {
               }`}>
                 {prediction.predicted_result}
               </h3>
+
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-6 text-sm text-slate-600">
+                <span>
+                  Confidence:{" "}
+                  <span className="font-semibold text-slate-800">
+                    {prediction.confidence != null
+                      ? `${prediction.confidence}%`
+                      : "-"}
+                  </span>
+                </span>
+
+                <span className="flex items-center gap-2">
+                  Risk Level:
+                  <RiskBadge level={prediction.risk_level} />
+                </span>
+              </div>
             </div>
 
             <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-5">

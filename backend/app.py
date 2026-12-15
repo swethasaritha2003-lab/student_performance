@@ -1,4 +1,3 @@
-
 # # from fastapi import FastAPI
 # from fastapi import FastAPI, Depends, HTTPException
 # from fastapi.middleware.cors import CORSMiddleware
@@ -292,7 +291,9 @@
 
 # # Prediction History API
 # @app.get("/predictions/")
-# def get_prediction_history():
+# def get_prediction_history(
+#     current_admin: dict = Depends(require_admin)
+# ):
 
 #     predictions = list(
 #         predictions_collection.find().sort("prediction_date", -1)
@@ -330,8 +331,6 @@
 #         "total_predictions": len(predictions),
 #         "predictions": predictions
 #     }
-
-
 
 
 # from fastapi import FastAPI
@@ -550,22 +549,6 @@ def predict(
             detail="You are not assigned to this student's class"
         )
 
-    # # Get student's academic details
-    # study_hours = student["study_hours"]
-    # attendance = student["attendance"]
-    # previous_marks = student["previous_marks"]
-
-    # # Prepare input for ML model
-    # student_data = pd.DataFrame({
-    #     "Study_Hours": [study_hours],
-    #     "Attendance": [attendance],
-    #     "Previous_Marks": [previous_marks]
-    # })
-
-    # # Generate prediction
-    # prediction = model.predict(student_data)
-    # predicted_result = str(prediction[0])
-
     # Check whether academic details are available
     required_fields = [
         "study_hours",
@@ -600,6 +583,20 @@ def predict(
     prediction = model.predict(student_data)
     predicted_result = str(prediction[0])
 
+    # Confidence and risk level (based on the model's Pass probability)
+    probabilities = model.predict_proba(student_data)[0]
+    pass_probability = float(
+        probabilities[list(model.classes_).index("Pass")]
+    )
+    confidence = round(float(max(probabilities)) * 100, 1)
+
+    if pass_probability >= 0.75:
+        risk_level = "Low"
+    elif pass_probability >= 0.45:
+        risk_level = "Medium"
+    else:
+        risk_level = "High"
+
     # Save prediction
     prediction_record = {
         "student_id": data.student_id,
@@ -610,6 +607,8 @@ def predict(
         "attendance": attendance,
         "previous_marks": previous_marks,
         "predicted_result": predicted_result,
+        "confidence": confidence,
+        "risk_level": risk_level,
         "prediction_date": datetime.now(timezone.utc)
     }
 
@@ -622,6 +621,8 @@ def predict(
         "attendance": attendance,
         "previous_marks": previous_marks,
         "predicted_result": predicted_result,
+        "confidence": confidence,
+        "risk_level": risk_level,
         "message": "Prediction saved successfully!"
     }
 

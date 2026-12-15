@@ -1,39 +1,39 @@
-
-# # from fastapi import APIRouter, HTTPException
-# # from pydantic import BaseModel, Field
+# # from fastapi import APIRouter, HTTPException, Depends
+# # from routes.auth_routes import require_admin
+# # from pydantic import BaseModel
 # # from database import db
 
-# # router = APIRouter(prefix="/students", tags=["Students"])
+# # # Admin-only: every student endpoint requires a valid Admin token
+# # router = APIRouter(
+# #     prefix="/students",
+# #     tags=["Students"],
+# #     dependencies=[Depends(require_admin)]
+# # )
 
-# # # MongoDB students collection
 # # students_collection = db["students"]
+# # users_collection = db["users"]
 
 
-# # # Student data structure
+# # # Student profile - Admin manages these fields
 # # class StudentCreate(BaseModel):
 # #     student_id: str
 # #     full_name: str
 # #     email: str
 # #     class_name: str
 # #     section: str
-# #     study_hours: float = Field(ge=0)
-# #     attendance: float = Field(ge=0, le=100)
-# #     previous_marks: float = Field(ge=0, le=100)
+
 
 # # class StudentUpdate(BaseModel):
 # #     full_name: str | None = None
 # #     email: str | None = None
 # #     class_name: str | None = None
 # #     section: str | None = None
-# #     study_hours: float | None = Field(default=None, ge=0)
-# #     attendance: float | None = Field(default=None, ge=0, le=100)
-# #     previous_marks: float | None = Field(default=None, ge=0, le=100)
+
 
 # # # Add a new student
 # # @router.post("/")
 # # def add_student(student: StudentCreate):
 
-# #     # Check whether student ID already exists
 # #     existing_student = students_collection.find_one({
 # #         "student_id": student.student_id
 # #     })
@@ -44,7 +44,6 @@
 # #             detail="Student ID already exists"
 # #         )
 
-# #     # Insert student into MongoDB
 # #     student_data = student.model_dump()
 
 # #     result = students_collection.insert_one(student_data)
@@ -56,14 +55,12 @@
 # #     }
 
 
-
 # # # Get all students
 # # @router.get("/")
 # # def get_all_students():
 
 # #     students = list(students_collection.find())
 
-# #     # Convert MongoDB ObjectId into string
 # #     for student in students:
 # #         student["_id"] = str(student["_id"])
 
@@ -72,7 +69,8 @@
 # #         "students": students
 # #     }
 
-# # # Update student details
+
+# # # Update student profile
 # # @router.put("/{student_id}")
 # # def update_student(student_id: str, student: StudentUpdate):
 
@@ -115,6 +113,12 @@
 # #             detail="Student not found"
 # #         )
 
+# #     # Also remove the linked login account so the email can be reused later
+# #     users_collection.delete_one({
+# #         "student_id": student_id,
+# #         "role": "Student"
+# #     })
+
 # #     return {
 # #         "message": "Student deleted successfully!",
 # #         "student_id": student_id
@@ -122,13 +126,22 @@
 
 
 
-# from fastapi import APIRouter, HTTPException
+# from fastapi import APIRouter, HTTPException, Depends
+# from routes.auth_routes import require_admin
+# from utils.auth import hash_password
+# import re
 # from pydantic import BaseModel
 # from database import db
 
-# router = APIRouter(prefix="/students", tags=["Students"])
+# # Admin-only: every student endpoint requires a valid Admin token
+# router = APIRouter(
+#     prefix="/students",
+#     tags=["Students"],
+#     dependencies=[Depends(require_admin)]
+# )
 
 # students_collection = db["students"]
+# users_collection = db["users"]
 
 
 # # Student profile - Admin manages these fields
@@ -173,6 +186,137 @@
 
 
 # # Get all students
+# # ==========================================
+# # BULK UPLOAD STUDENTS
+# # ==========================================
+
+# DEFAULT_STUDENT_PASSWORD = "Student@123"
+# MAX_BULK_STUDENTS = 500
+# EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+# class BulkStudentRow(BaseModel):
+#     student_id: str = ""
+#     full_name: str = ""
+#     email: str = ""
+#     class_name: str = ""
+#     section: str = ""
+
+
+# class BulkStudentUpload(BaseModel):
+#     students: list[BulkStudentRow]
+
+
+# @router.post("/bulk")
+# def bulk_add_students(upload: BulkStudentUpload):
+
+#     rows = upload.students
+
+#     if not rows:
+#         raise HTTPException(
+#             status_code=400,
+#             detail="No student records found in the file"
+#         )
+
+#     if len(rows) > MAX_BULK_STUDENTS:
+#         raise HTTPException(
+#             status_code=400,
+#             detail=f"You can upload up to {MAX_BULK_STUDENTS} students at a time"
+#         )
+
+#     # Load existing IDs and emails once, instead of querying for every row
+#     existing_ids = {
+#         s["student_id"]
+#         for s in students_collection.find({}, {"student_id": 1})
+#         if s.get("student_id")
+#     }
+
+#     existing_emails = {
+#         s["email"].strip().lower()
+#         for s in students_collection.find({}, {"email": 1})
+#         if s.get("email")
+#     }
+
+#     existing_emails |= {
+#         u["email"].strip().lower()
+#         for u in users_collection.find({}, {"email": 1})
+#         if u.get("email")
+#     }
+
+#     # Every new student gets the same temporary password,
+#     # so hash it only once to keep large uploads fast
+#     password_hash = hash_password(DEFAULT_STUDENT_PASSWORD)
+
+#     added = []
+#     failed = []
+
+#     for index, row in enumerate(rows):
+
+#         # Row number as seen in the CSV file (row 1 is the header)
+#         row_number = index + 2
+
+#         student_id = row.student_id.strip()
+#         full_name = row.full_name.strip()
+#         email = row.email.strip().lower()
+#         class_name = row.class_name.strip()
+#         section = row.section.strip()
+
+#         reason = None
+
+#         if not (student_id and full_name and email and class_name and section):
+#             reason = "All fields are required"
+#         elif not EMAIL_PATTERN.match(email):
+#             reason = "Invalid email address"
+#         elif student_id in existing_ids:
+#             reason = "Student ID already exists"
+#         elif email in existing_emails:
+#             reason = "Email already exists"
+
+#         if reason:
+#             failed.append({
+#                 "row": row_number,
+#                 "student_id": student_id,
+#                 "reason": reason
+#             })
+#             continue
+
+#         students_collection.insert_one({
+#             "student_id": student_id,
+#             "full_name": full_name,
+#             "email": email,
+#             "class_name": class_name,
+#             "section": section
+#         })
+
+#         users_collection.insert_one({
+#             "full_name": full_name,
+#             "email": email,
+#             "password": password_hash,
+#             "role": "Student",
+#             "student_id": student_id,
+#             "must_change_password": True
+#         })
+
+#         # Also blocks duplicates inside the same file
+#         existing_ids.add(student_id)
+#         existing_emails.add(email)
+
+#         added.append({
+#             "student_id": student_id,
+#             "full_name": full_name,
+#             "email": email,
+#             "temporary_password": DEFAULT_STUDENT_PASSWORD
+#         })
+
+#     return {
+#         "total_rows": len(rows),
+#         "added_count": len(added),
+#         "failed_count": len(failed),
+#         "added": added,
+#         "failed": failed
+#     }
+
+
 # @router.get("/")
 # def get_all_students():
 
@@ -230,14 +374,23 @@
 #             detail="Student not found"
 #         )
 
+#     # Also remove the linked login account so the email can be reused later
+#     users_collection.delete_one({
+#         "student_id": student_id,
+#         "role": "Student"
+#     })
+
 #     return {
 #         "message": "Student deleted successfully!",
 #         "student_id": student_id
 #     }
 
 
+
 from fastapi import APIRouter, HTTPException, Depends
 from routes.auth_routes import require_admin
+from utils.auth import hash_password
+import re
 from pydantic import BaseModel
 from database import db
 
@@ -249,6 +402,7 @@ router = APIRouter(
 )
 
 students_collection = db["students"]
+users_collection = db["users"]
 
 
 # Student profile - Admin manages these fields
@@ -293,6 +447,137 @@ def add_student(student: StudentCreate):
 
 
 # Get all students
+# ==========================================
+# BULK UPLOAD STUDENTS
+# ==========================================
+
+DEFAULT_STUDENT_PASSWORD = "Student@123"
+MAX_BULK_STUDENTS = 500
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class BulkStudentRow(BaseModel):
+    student_id: str = ""
+    full_name: str = ""
+    email: str = ""
+    class_name: str = ""
+    section: str = ""
+
+
+class BulkStudentUpload(BaseModel):
+    students: list[BulkStudentRow]
+
+
+@router.post("/bulk")
+def bulk_add_students(upload: BulkStudentUpload):
+
+    rows = upload.students
+
+    if not rows:
+        raise HTTPException(
+            status_code=400,
+            detail="No student records found in the file"
+        )
+
+    if len(rows) > MAX_BULK_STUDENTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"You can upload up to {MAX_BULK_STUDENTS} students at a time"
+        )
+
+    # Load existing IDs and emails once, instead of querying for every row
+    existing_ids = {
+        s["student_id"]
+        for s in students_collection.find({}, {"student_id": 1})
+        if s.get("student_id")
+    }
+
+    existing_emails = {
+        s["email"].strip().lower()
+        for s in students_collection.find({}, {"email": 1})
+        if s.get("email")
+    }
+
+    existing_emails |= {
+        u["email"].strip().lower()
+        for u in users_collection.find({}, {"email": 1})
+        if u.get("email")
+    }
+
+    # Every new student gets the same temporary password,
+    # so hash it only once to keep large uploads fast
+    password_hash = hash_password(DEFAULT_STUDENT_PASSWORD)
+
+    added = []
+    failed = []
+
+    for index, row in enumerate(rows):
+
+        # Row number as seen in the CSV file (row 1 is the header)
+        row_number = index + 2
+
+        student_id = row.student_id.strip()
+        full_name = row.full_name.strip()
+        email = row.email.strip().lower()
+        class_name = row.class_name.strip()
+        section = row.section.strip()
+
+        reason = None
+
+        if not (student_id and full_name and email and class_name and section):
+            reason = "All fields are required"
+        elif not EMAIL_PATTERN.match(email):
+            reason = "Invalid email address"
+        elif student_id in existing_ids:
+            reason = "Student ID already exists"
+        elif email in existing_emails:
+            reason = "Email already exists"
+
+        if reason:
+            failed.append({
+                "row": row_number,
+                "student_id": student_id,
+                "reason": reason
+            })
+            continue
+
+        students_collection.insert_one({
+            "student_id": student_id,
+            "full_name": full_name,
+            "email": email,
+            "class_name": class_name,
+            "section": section
+        })
+
+        users_collection.insert_one({
+            "full_name": full_name,
+            "email": email,
+            "password": password_hash,
+            "role": "Student",
+            "student_id": student_id,
+            "must_change_password": True
+        })
+
+        # Also blocks duplicates inside the same file
+        existing_ids.add(student_id)
+        existing_emails.add(email)
+
+        added.append({
+            "student_id": student_id,
+            "full_name": full_name,
+            "email": email,
+            "temporary_password": DEFAULT_STUDENT_PASSWORD
+        })
+
+    return {
+        "total_rows": len(rows),
+        "added_count": len(added),
+        "failed_count": len(failed),
+        "added": added,
+        "failed": failed
+    }
+
+
 @router.get("/")
 def get_all_students():
 
@@ -350,8 +635,13 @@ def delete_student(student_id: str):
             detail="Student not found"
         )
 
+    # Also remove the linked login account so the email can be reused later
+    users_collection.delete_one({
+        "student_id": student_id,
+        "role": "Student"
+    })
+
     return {
         "message": "Student deleted successfully!",
         "student_id": student_id
     }
-
